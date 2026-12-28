@@ -1,4 +1,4 @@
-import json, subprocess, sys
+import json, re, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
@@ -23,6 +23,34 @@ def test_same_battle_from_both_sides_is_one_row(tmp_path):
     assert json.loads(a) == ["P", "Q", "R"] and win == 0  # A팀(#A)이 졌다
 
 
+def test_one_second_difference_is_same_battle(tmp_path):
+    def item(second, dealt):
+        x = battle()
+        x["battleTime"] = f"20261227T01020{second}.000Z"
+        for t in x["battle"]["teams"]:
+            for p in t:
+                p["stats"] = {"damageDealt": dealt, "damageTaken": 2, "healing": 0}
+        return x
+    db = collector.connect(tmp_path / "x.db")
+    assert collector.store(db, [item(3, 10), item(4, 10), item(5, 11)], "#C") == 2
+
+
+def test_keeps_details_that_cannot_be_refetched(tmp_path):
+    item = battle(duration=96, starPlayer={"tag": "#D"})
+    item["battle"]["teams"][0][1].update(
+        brawler={"id": 5, "name": "Y", "power": 11, "trophies": 17}, bannedBrawler={"id": 8, "name": "BAN"},
+        stats={"kills": 1, "deaths": 2, "damageDealt": 3, "damageTaken": 4, "healing": 0,
+               "modeStat": {"type": "goals", "value": 0}})
+    db = collector.connect(tmp_path / "x.db")
+    collector.store(db, [item], "#C")
+    duration, star, players = db.execute("SELECT duration,star,players FROM battles").fetchone()
+    players = json.loads(players)
+    assert duration == 96 and [p[0] for p in players] == ["#A", "#B", "#F", "#C", "#D", "#E"]
+    assert players[star] == ["#D", 5, 11, 17, 8, 1, 2, 3, 4, 0, 0]
+    assert len(players[0]) == len(collector.PLAYER_FIELDS) and players[0][4:] == [None] * 7
+    assert db.execute("SELECT id FROM brawlers WHERE name='BAN'").fetchone() == (8,)
+
+
 def test_skips_unusable():
     assert collector.parse(battle("draw"), "#C") is None
     assert collector.parse(battle(type="friendly"), "#C") is None
@@ -42,6 +70,30 @@ def test_tier_table():
     before = {"m1": t["m1"][::-1]}
     build.add_change(t, before)
     assert t["m1"][0][-1] == len(t["m1"]) - 1 and t["m2"][0][-1] is None
+
+
+def test_ranked_match_counts_once_and_keeps_lowest_rank(tmp_path):
+    from datetime import datetime, timezone
+    db = collector.connect(tmp_path / "x.db")
+    def put(i, star, win, ranks, kind="soloRanked"):
+        players = json.dumps([[f"#{k}", k, 11, x] + [None] * 7 for k, x in enumerate(ranks)])
+        db.execute("INSERT INTO battles VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                   (str(i), f"20261227T01000{i}.000Z", kind, "heist", "M", '["A"]', '["B"]', win, 60, star, players))
+    put(1, None, 0, [17] * 6)  # 1세트
+    put(2, None, 1, [17] * 6)  # 2세트
+    put(3, 4, 1, [17] * 5 + [15])  # 마지막 세트: 매치 승자
+    put(4, 0, 0, [900] * 6, "ranked")
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    got = build.load(db, 14, build.RANKED, now)
+    assert [(r["win"], r["rank"]) for r in got] == [(1, 15)]
+    assert len(build.load(db, 14, ["ranked"], now)) == 1
+
+
+def test_current_maps_drop_old_and_rare():
+    from datetime import datetime, timezone
+    r = lambda m, day: {"map": m, "time": f"202612{day}T000000.000Z"}
+    rs = [r("now", 27)] * 200 + [r("rare", 27)] + [r("old", 10)] * 100
+    assert build.current_maps(rs, datetime(2026, 12, 28, tzinfo=timezone.utc)) == {"now"}
 
 
 def test_score_is_50_at_average():
@@ -72,6 +124,21 @@ def test_browser_matches_python_and_is_symmetric():
         js = "require('./site/predict.js');const [m,r]=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(r.map(x=>Predict.predict(m,x.map,x.a,x.b))))"
         o = subprocess.run(["node", "-e", js], input=json.dumps([m, rs]), capture_output=True, text=True, cwd=ROOT, check=True)
         assert np.allclose(p, json.loads(o.stdout), atol=1e-6)
+
+
+def test_languages():
+    js = """global.window=globalThis;require('./site/names.js');delete global.window;require('./site/i18n.js');
+    const d=I18N.detect;console.log(JSON.stringify({T:I18N.T,names:Object.keys(NAMES),got:[
+      d('',null,['ja-JP','en']),d('',null,['zh-TW']),d('',null,['zh-CN']),d('',null,['zh-Hant-HK']),d('',null,['zh-Hans-HK']),d('?lang=zh-tw',null,[]),d('',null,['fr-FR','ko-KR']),d('',null,['fr']),
+      d('','en',['ko']),d('?lang=zh','en',['ko']),d('?lang=constructor',null,['ko'])]}))"""
+    o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, cwd=ROOT, check=True).stdout)
+    assert o["got"] == ["ja", "zh-tw", "zh", "zh-tw", "zh", "zh-tw", "ko", "en", "en", "zh", "ko"]
+    assert set(o["names"]) == set(o["T"]) == {"ko", "en", "ja", "zh", "zh-tw"}
+    slots = lambda s: sorted(re.findall(r"{(\w+)}", s))
+    for lang, texts in o["T"].items():
+        assert texts.keys() == o["T"]["ko"].keys(), lang
+        for k, s in texts.items():
+            assert s and slots(s) == slots(o["T"]["ko"][k]), (lang, k)
 
 
 def test_noise_disables_recommendations():

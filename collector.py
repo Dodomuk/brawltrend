@@ -12,13 +12,36 @@ API = "https://api.brawlstars.com/v1"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS battles(
   id TEXT PRIMARY KEY, time TEXT, type TEXT, mode TEXT, map TEXT,
-  a TEXT, b TEXT, a_win INTEGER);
+  a TEXT, b TEXT, a_win INTEGER,
+  duration INTEGER, star INTEGER, players TEXT);
 CREATE INDEX IF NOT EXISTS battles_time ON battles(time);
 CREATE TABLE IF NOT EXISTS players(
   tag TEXT PRIMARY KEY, priority INTEGER DEFAULT 0, checked REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS brawlers(name TEXT PRIMARY KEY, id INTEGER);
 CREATE TABLE IF NOT EXISTS maps(name TEXT PRIMARY KEY, id INTEGER);
 """
+
+# players 칸: 참가자 6명의 목록. 앞 3명이 a팀, 뒤 3명이 b팀이고 팀 안에서는 태그순이다.
+# star 칸: 스타 플레이어가 players의 몇 번째인지(0~5). 경쟁전은 매치의 마지막 세트에만 있다.
+# trophies: 경쟁전에서는 트로피가 아니라 랭크 단계다. ban은 경쟁전에만 있다.
+# mode_value: 모드별 기록(골, 젬, 별, 금고 피해, 점령 시간). 녹아웃에는 없다.
+PLAYER_FIELDS = ("tag", "brawler", "power", "trophies", "ban",
+                 "kills", "deaths", "dealt", "taken", "healing", "mode_value")
+
+
+def player_row(p):
+    b, s = p["brawler"], p.get("stats") or {}
+    return [p["tag"], b.get("id"), b.get("power"), b.get("trophies"), (p.get("bannedBrawler") or {}).get("id"),
+            s.get("kills"), s.get("deaths"), s.get("damageDealt"), s.get("damageTaken"), s.get("healing"),
+            (s.get("modeStat") or {}).get("value")]
+
+
+def battle_id(battle_time, players):
+    """같은 경기도 조회한 유저에 따라 battleTime이 1초 다를 수 있어 피해량과 회복량으로 구분한다."""
+    stats = [[p[0]] + p[7:10] for p in players]
+    if any(v is None for p in stats for v in p) or not any(v for p in stats for v in p[1:]):
+        stats.append(battle_time)  # 기록이 없으면 시각으로 구분한다
+    return hashlib.sha1(json.dumps(stats).encode()).hexdigest()
 
 
 def connect(path):
@@ -48,10 +71,14 @@ def parse(item, tag):
     winner = mine if result == "victory" else 1 - mine
     a = 0 if min(tags[0]) < min(tags[1]) else 1
     names = [json.dumps(sorted(p["brawler"]["name"].upper() for p in t)) for t in teams]
-    key = item["battleTime"] + "|" + ",".join(sorted(tags[0] + tags[1]))
-    row = (hashlib.sha1(key.encode()).hexdigest(), item["battleTime"], battle.get("type", ""),
+    players = [p for t in (teams[a], teams[1 - a]) for p in sorted(t, key=lambda p: p["tag"])]
+    star = (battle.get("starPlayer") or {}).get("tag")
+    star = next((i for i, p in enumerate(players) if p["tag"] == star), None)
+    players = [player_row(p) for p in players]
+    row = (battle_id(item["battleTime"], players), item["battleTime"], battle.get("type", ""),
            event.get("mode") or battle.get("mode", ""), event["map"],
-           names[a], names[1 - a], int(winner == a))
+           names[a], names[1 - a], int(winner == a),
+           battle.get("duration"), star, json.dumps(players, separators=(",", ":")))
     return row, tags[0] + tags[1]
 
 
@@ -86,11 +113,11 @@ def store(db, items, tag):
         if not parsed:
             continue
         row, tags = parsed
-        new += db.execute("INSERT OR IGNORE INTO battles VALUES(?,?,?,?,?,?,?,?)", row).rowcount
+        new += db.execute("INSERT OR IGNORE INTO battles VALUES(?,?,?,?,?,?,?,?,?,?,?)", row).rowcount
         # 번호는 화면에서 이미지를 찾을 때 쓴다.
         db.executemany("INSERT OR REPLACE INTO brawlers VALUES(?,?)",
-                       [(p["brawler"]["name"].upper(), p["brawler"]["id"]) for t in item["battle"]["teams"]
-                        for p in t if p["brawler"].get("id")])
+                       [(x["name"].upper(), x["id"]) for t in item["battle"]["teams"] for p in t
+                        for x in (p["brawler"], p.get("bannedBrawler") or {}) if x.get("id") and x.get("name")])
         if item["event"].get("id"):
             db.execute("INSERT OR REPLACE INTO maps VALUES(?,?)", (item["event"]["map"], item["event"]["id"]))
         # 경쟁전 참가자를 먼저 조회한다.

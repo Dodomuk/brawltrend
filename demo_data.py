@@ -7,12 +7,19 @@ import collector
 
 NAMES = ("SHELLY COLT BULL BROCK SPIKE CROW LEON SANDY MORTIS TARA GENE MAX POCO ROSA JESSIE NITA "
          "PENNY CARL PIPER PAM FRANK BIBI BEA TICK DARRYL RICO BARLEY DYNAMIKE SPROUT JACKY").split()
-MAPS = [("Hard Rock Mine", "gemGrab", 15000007), ("Gem Fort", "gemGrab", 15000010),
-        ("Backyard Bowl", "brawlBall", 15000024), ("Triple Dribble", "brawlBall", 15000025),
-        ("Shooting Star", "bounty", 15000005), ("Hideout", "bounty", 15000022),
+# 2026년 12월 경쟁전 맵
+MAPS = [("Dry Season", "bounty", 15000083), ("Hideout", "bounty", 15000022),
+        ("Layer Cake", "bounty", 15000082), ("Shooting Star", "bounty", 15000005),
+        ("Center Stage", "brawlBall", 15000132), ("Pinball Dreams", "brawlBall", 15000118),
+        ("Sneaky Fields", "brawlBall", 15000050), ("Triple Dribble", "brawlBall", 15000025),
+        ("Double Swoosh", "gemGrab", 15000115), ("Gem Fort", "gemGrab", 15000010),
+        ("Hard Rock Mine", "gemGrab", 15000007), ("Undermine", "gemGrab", 15000011),
+        ("Bridge Too Far", "heist", 15000072), ("Hot Potato", "heist", 15000053),
         ("Kaboom Canyon", "heist", 15000018), ("Safe Zone", "heist", 15000019),
-        ("Open Business", "hotZone", 15000292), ("Dueling Beetles", "hotZone", 15000306),
-        ("Goldarm Gulch", "knockout", 15000367), ("Flaring Phoenix", "knockout", 15000440)]
+        ("Dueling Beetles", "hotZone", 15000306), ("Open Business", "hotZone", 15000292),
+        ("Parallel Plays", "hotZone", 15000293), ("Ring of Fire", "hotZone", 15000300),
+        ("Belle's Rock", "knockout", 15000368), ("Flaring Phoenix", "knockout", 15000440),
+        ("New Horizons", "knockout", 15000703), ("Out in the Open", "knockout", 15000548)]
 
 
 # 공식 번호 순서. _는 예시에 쓰지 않는 번호.
@@ -42,8 +49,12 @@ def make(path="demo.db", n=30000, seed=7):
         s = sum(base[x] + onmap[m, x] for x in a) - sum(base[x] + onmap[m, x] for x in b)
         s += sum(vs[x, y] if x < y else -vs[y, x] for x in a for y in b)
         t = (now - timedelta(days=13) * (1 - i / n)).strftime("%Y%m%dT%H%M%S.000Z")
-        db.execute("INSERT INTO battles VALUES(?,?,?,?,?,?,?,?)",
-                   (str(i), t, "soloRanked", mode, m, json.dumps(a), json.dumps(b), int(r.random() < 1 / (1 + exp(-s)))))
+        kind = "ranked" if i % 5 == 0 else "soloRanked"  # 트로피전 20%
+        level = r.choice((14, 17, 17, 20))
+        players = [[f"#D{k}", IDS[x], 11, level] + [None] * 7 for k, x in enumerate(a + b)]
+        db.execute("INSERT INTO battles VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                   (str(i), t, kind, mode, m, json.dumps(a), json.dumps(b), int(r.random() < 1 / (1 + exp(-s))),
+                    120, 0, json.dumps(players)))
     db.commit()
 
 

@@ -13,7 +13,8 @@
 :root{--bg:#f4f6f8;--card:#fff;--ink:#17202b;--sub:#5b6878;--line:#d9dfe6;--us:#1559c7;--usbg:#e6eefb;--them:#b93324;--thembg:#fbeae7;--warn:#fff1c9;--warnink:#5f4300}
 @media(prefers-color-scheme:dark){:root{--bg:#11161d;--card:#1a212b;--ink:#eaf0f6;--sub:#a0adbc;--line:#303a47;--us:#82b0ff;--usbg:#1c2c47;--them:#ff9a8b;--thembg:#41231f;--warn:#453a18;--warnink:#ffe7a3}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}:lang(ko){word-break:keep-all}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#lang{width:auto}
 main,header,footer{max-width:860px;margin:auto;padding:16px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:24px;margin:0;letter-spacing:-.03em}h2{font-size:17px;margin:24px 0 8px}
@@ -35,6 +36,7 @@ select,input{width:100%;background:var(--card);border:1px solid var(--line);bord
 .row b{font-size:17px}.num{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
 .why{grid-column:2/4;color:var(--sub);font-size:14px}.why .bad{color:var(--them)}.why .good{color:var(--us)}
 .note{color:var(--sub);font-size:14px}
+.views{display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}.views button{flex:1;padding:0 4px;border-radius:8px;font-weight:700;color:var(--sub);white-space:nowrap}.views [aria-pressed=true]{background:var(--us);color:var(--card)}#viewnote{margin:6px 0 14px}
 .modes,.maps{display:flex;flex-wrap:wrap;gap:6px}.maps{margin-top:10px}
 .modes button{padding:0 14px;border-radius:8px;font-weight:700;color:var(--sub)}.modes [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .maps button{padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--card)}.maps [aria-pressed=true]{border-color:var(--us);background:var(--usbg);color:var(--us);font-weight:700}
@@ -71,83 +73,102 @@ footer{color:var(--sub);font-size:13px;border-top:1px solid var(--line);margin-t
 </style>
 </head>
 <body>
-<div class="demo" id="demo" hidden>예시 데이터입니다. 실제 게임 통계가 아니에요.</div>
-<header><div><h1>브롤트렌드</h1><p class="tag">브롤스타즈 맵별 브롤러 티어</p></div><div class="tabs" role="tablist">
-<button role="tab" id="t-tier" aria-controls="tierv" aria-selected="true">티어표</button>
-<button role="tab" id="t-pick" aria-controls="pick" aria-selected="false">조합 추천</button></div></header>
+<div class="demo" id="demo" data-t="demo" hidden>예시 데이터입니다. 실제 게임 통계가 아니에요.</div>
+<header><div><h1 data-t="brand">브롤트렌드</h1><p class="tag" data-t="tagline">브롤스타즈 맵별 브롤러 티어</p></div><div class="tools"><select id="lang" data-aria="language" aria-label="언어"></select><div class="tabs" role="tablist">
+<button role="tab" id="t-tier" aria-controls="tierv" aria-selected="true" data-t="tierTab">티어표</button>
+<button role="tab" id="t-pick" aria-controls="pick" aria-selected="false" data-t="pickTab">조합 추천</button></div></div></header>
 <main>
-<div class="modes" id="modes" role="group" aria-label="게임 모드"></div><div class="maps" id="maps" role="group" aria-label="맵"></div>
-<section class="hero" id="hero" aria-live="polite"><button id="mapbtn" aria-label="맵 이미지 크게 보기"></button><div><p class="note" id="mapmode"></p><h2 id="tiertitle"></h2><p class="note" id="tiernote"></p><div id="top3"></div></div></section>
-<section id="tierv" role="tabpanel" aria-labelledby="t-tier"><div class="bar"><input id="find" type="search" placeholder="브롤러 검색" aria-label="티어표에서 브롤러 검색"></div>
-<p class="note">50판 이상만 표시 · 화살표는 <span id="cd"></span>일 전과 비교한 순위</p><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><p class="note" id="empty" hidden></p>
-<details><summary>점수는 어떻게 계산하나요?</summary><p class="note">50점이 평균이에요. 승률이 1%p 높을 때마다 4점씩 오르고, 픽률이 평균보다 높으면 최대 6점까지 더하고 낮으면 최대 6점까지 뺍니다. 판수가 적은 브롤러의 승률은 평균에 가깝게 보정해요. <b>꿀픽</b>은 승률이 52% 이상인데 픽률이 평균의 60%보다 낮은 브롤러예요.</p></details></section>
+<div class="views" id="views" role="group" data-aria="viewsAria" aria-label="경쟁전 랭크 구간과 트로피전"></div><p class="note" id="viewnote"></p>
+<div class="modes" id="modes" role="group" data-aria="modesAria" aria-label="게임 모드"></div><div class="maps" id="maps" role="group" data-aria="mapsAria" aria-label="맵"></div>
+<section class="hero" id="hero" aria-live="polite"><button id="mapbtn" data-aria="zoom" aria-label="맵 이미지 크게 보기"></button><div><p class="note" id="mapmode"></p><h2 id="tiertitle"></h2><p class="note" id="tiernote"></p><div id="top3"></div></div></section>
+<section id="tierv" role="tabpanel" aria-labelledby="t-tier"><div class="bar"><input id="find" type="search" data-ph="find" placeholder="브롤러 검색"></div>
+<p class="note" id="tablenote"></p><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table><p class="note" id="empty" hidden></p>
+<details><summary data-t="how"></summary><p class="note" data-t="how1"></p><p class="note" data-t="how2"></p><p class="note" data-t="how3"></p></details></section>
 <section id="pick" role="tabpanel" aria-labelledby="t-pick" hidden>
-<h2>우리 팀</h2><div class="slots us" id="ally"></div>
-<h2>상대 팀</h2><div class="slots them" id="enemy"></div>
-<h2>밴</h2><div class="slots ban" id="ban"></div>
-<div style="display:flex;justify-content:space-between;align-items:end"><h2>내가 고를 브롤러</h2><button class="txt" id="reset">초기화</button></div>
+<h2 data-t="ally">우리 팀</h2><div class="slots us" id="ally"></div>
+<h2 data-t="enemy">상대 팀</h2><div class="slots them" id="enemy"></div>
+<h2 data-t="ban">밴</h2><div class="slots ban" id="ban"></div>
+<div style="display:flex;justify-content:space-between;align-items:end"><h2 data-t="myPick">내가 고를 브롤러</h2><button class="txt" id="reset" data-t="reset">초기화</button></div>
 <p class="note" id="picknote"></p><div id="recs" aria-live="polite"></div>
 </section>
 </main>
-<dialog id="big" aria-label="맵 이미지"><button id="bigclose" aria-label="닫기"></button></dialog>
-<dialog id="info" aria-labelledby="iname"><div class="bar" style="justify-content:space-between;align-items:center"><h2 id="iname" style="margin:0"></h2><button class="txt" id="iclose">닫기</button></div><p class="note">맵별 성적. 누르면 그 맵의 티어표로 이동해요.</p><div id="ibody"></div></dialog>
+<dialog id="big" data-aria="mapImage" aria-label="맵 이미지"><button id="bigclose" data-aria="close" aria-label="닫기"></button></dialog>
+<dialog id="info" aria-labelledby="iname"><div class="bar" style="justify-content:space-between;align-items:center"><h2 id="iname" style="margin:0"></h2><button class="txt" id="iclose" data-t="close">닫기</button></div><p class="note" data-t="infoNote">맵별 성적. 누르면 그 맵의 티어표로 이동해요.</p><div id="ibody"></div></dialog>
 <footer><p id="meta"></p>
-<p>이 콘텐츠는 비공식이며 Supercell의 승인을 받지 않았습니다. 이미지와 게임 이름의 권리는 Supercell에 있습니다. 자세한 내용은 <a href="https://www.supercell.com/fan-content-policy">Supercell 팬 콘텐츠 정책</a>을 참고하세요.</p></footer>
-<dialog id="dlg" aria-label="브롤러 선택"><div class="bar"><input id="q" type="search" placeholder="브롤러 검색" aria-label="브롤러 검색"><button class="txt" id="close" style="white-space:nowrap">닫기</button></div><div class="grid" id="grid"></div></dialog>
-<script src="names_ko.js"></script><script src="data.js"></script><script src="predict.js"></script>
+<p><span data-t="legal">이 콘텐츠는 비공식이며 Supercell의 승인을 받지 않았습니다. 이미지와 게임 이름의 권리는 Supercell에 있습니다.</span> <a href="https://www.supercell.com/fan-content-policy" data-t="policy">Supercell 팬 콘텐츠 정책</a></p></footer>
+<dialog id="dlg" data-aria="choose" aria-label="브롤러 선택"><div class="bar"><input id="q" type="search" data-ph="find" placeholder="브롤러 검색"><button class="txt" id="close" data-t="close" style="white-space:nowrap">닫기</button></div><div class="grid" id="grid"></div></dialog>
+<script src="names.js"></script><script src="i18n.js"></script><script src="data.js"></script><script src="predict.js"></script>
 <script>
-const D=window.DATA,$=id=>document.getElementById(id),ko=n=>NAMES_KO[n]||n,pct=x=>(x*100).toFixed(1)+"%";
+const VIEWS=window.DATA.views;// 언어: 주소, 전에 고른 값, 브라우저 설정 순서로 정한다.
+const store={get(){try{return localStorage.getItem("lang")}catch(e){return null}},set(v){try{localStorage.setItem("lang",v)}catch(e){}}};
+let lang=I18N.detect(location.search,store.get(),navigator.languages||[navigator.language]);
+const t=(k,v)=>I18N.text(lang,k,v),tag=()=>I18N.T[lang].tag,num=n=>n.toLocaleString(tag()),nameOf=(kind,n)=>NAMES[lang][kind][n]||n,ko=n=>nameOf("brawlers",n),modeName=m=>nameOf("modes",m);
+const hit=(n,q)=>n.includes(q)||ko(n).toUpperCase().includes(q);
+let view="mythic",D={...window.DATA,...VIEWS[view]};
+const $=id=>document.getElementById(id),pct=x=>(x*100).toFixed(1)+"%";
 const IMG=(window.IMG_BASE||"https://cdn.brawlify.com/brawlers/borderless/");
 // 이미지를 못 불러오면 빼고 이름만 보여준다.
 const face=n=>{const id=(D.ids||{})[n];if(!id)return"";const i=new Image(34,34);i.className="face";i.alt="";i.loading="lazy";i.onerror=()=>i.remove();i.src=IMG+id+".png";return i};
 const mapImg=(m,w,h)=>{if(!m||!m.id)return"";const i=new Image(w,h);i.alt="";i.onerror=()=>i.remove();i.src=(window.MAP_IMG_BASE||"https://cdn.brawlify.com/maps/regular/")+m.id+".png";return i};
-const gwa=s=>{const c=s.charCodeAt(s.length-1)-0xAC00;return c>=0&&c<11172&&c%28?'과':'와'};
 const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
-const mko=n=>n===""?"전체 맵":(window.MAPS_KO||{})[n]||n,modeOf=n=>(D.maps.find(m=>m.name===n)||{}).mode||"";
+const mko=n=>n===""?t("allMaps"):nameOf("maps",n),modeOf=n=>(D.maps.find(m=>m.name===n)||{}).mode||"";
 const S={mode:D.maps[0]?D.maps[0].mode:"",map:D.maps[0]?D.maps[0].name:"",sort:2,asc:false,ally:[null,null],enemy:[null,null,null],ban:[null,null,null,null,null,null]};
 let open=null;
 // 조합을 주소에 담아 그대로 공유할 수 있게 한다.
-try{const h=new URLSearchParams(location.hash.slice(1));if(h.get("map")==="all"){S.map="";S.mode=""}else if(D.maps.some(m=>m.name===h.get("map"))){S.map=h.get("map");S.mode=modeOf(S.map)}
+try{const h=new URLSearchParams(location.hash.slice(1));if(Object.hasOwn(VIEWS,h.get("v")||"")){setView(h.get("v"))}if(h.get("map")==="all"){S.map="";S.mode=""}else if(D.maps.some(m=>m.name===h.get("map"))){S.map=h.get("map");S.mode=modeOf(S.map)}
 const used=new Set();for(const k of["ally","enemy","ban"])(h.get(k)||"").split(",").slice(0,S[k].length).forEach((n,i)=>{if(D.brawlers.includes(n)&&!used.has(n)){used.add(n);S[k][i]=n}})}catch(e){}
 const names=k=>S[k].filter(Boolean),used=()=>[...names("ally"),...names("enemy"),...names("ban")];
+// 경쟁전 랭크 구간 또는 트로피전으로 바꾼다. 새 구간에 없는 맵이면 첫 맵을 연다.
+function setView(k){view=k;D={...window.DATA,...VIEWS[k]};if(S.map&&!D.maps.some(m=>m.name===S.map)){S.map=D.maps[0]?D.maps[0].name:"";S.mode=modeOf(S.map)}}
+const count=n=>t(D.type==="ranked"?"rankedN":"trophyN",{days:D.days,n:num(n)});
+function views(){$("views").replaceChildren(...Object.entries(VIEWS).map(([k])=>{const b=el("button","",t(k));b.setAttribute("aria-pressed",k===view);b.onclick=()=>{setView(k);draw()};return b}));
+$("viewnote").textContent=D.type==="ranked"?t("rankedNote",{rank:t(view)}):t("trophyNote")}
 function go(map,mode){S.map=map;S.mode=mode;draw()}
-function picks(){const ms=[...new Set(D.maps.map(m=>m.mode))],mk=(t,on,f)=>{const b=el("button","",t);b.setAttribute("aria-pressed",on);b.onclick=f;return b};
-$("modes").replaceChildren(mk("전체",S.mode==="",()=>go("","")),...ms.map(m=>mk(MODES_KO[m]||m,S.mode===m,()=>go(D.maps.find(x=>x.mode===m).name,m))));
+function picks(){const ms=[...new Set(D.maps.map(m=>m.mode))],mk=(s,on,f)=>{const b=el("button","",s);b.setAttribute("aria-pressed",on);b.onclick=f;return b};
+$("modes").replaceChildren(mk(t("all"),S.mode==="",()=>go("","")),...ms.map(m=>mk(modeName(m),S.mode===m,()=>go(D.maps.find(x=>x.mode===m).name,m))));
 $("maps").replaceChildren(...D.maps.filter(m=>m.mode===S.mode).map(m=>{const b=mk("",S.map===m.name,()=>go(m.name,m.mode));b.append(mapImg(m,25,38),el("span","",mko(m.name)));return b}));$("maps").hidden=!S.mode}
-function slots(k){const box=$(k);box.replaceChildren();if(k==="ally")box.append(el("div","me","나"));
-S[k].forEach((n,i)=>{const b=el("button","slot"+(n?" on":""),n?ko(n):"+ 선택");b.setAttribute("aria-label",({ally:"우리 팀",enemy:"상대 팀",ban:"밴"})[k]+` ${i+1}번 `+(n?ko(n)+" 빼기":"선택"));
+function slots(k){const box=$(k);box.replaceChildren();if(k==="ally")box.append(el("div","me",t("me")));
+S[k].forEach((n,i)=>{const b=el("button","slot"+(n?" on":""),n?ko(n):t("select"));b.setAttribute("aria-label",t(n?"slotFull":"slotEmpty",{team:t(k),i:i+1,name:n&&ko(n)}));
 b.onclick=()=>{if(n){S[k][i]=null;draw()}else{open=[k,i];$("q").value="";grid();$("dlg").showModal()}};box.append(b)})}
-function grid(){const q=$("q").value.trim().toUpperCase(),u=used();$("grid").replaceChildren(...D.brawlers.filter(n=>n.includes(q)||ko(n).includes(q)).sort((a,b)=>ko(a).localeCompare(ko(b),"ko")).map(n=>{const b=el("button","");b.append(face(n),el("span","",ko(n)));b.disabled=u.includes(n);b.onclick=()=>{S[open[0]][open[1]]=n;$("dlg").close();draw()};return b}))}
-function recs(){const box=$("recs");box.replaceChildren();if(!D.model){$("picknote").textContent="추천에 필요한 경기를 모으는 중이에요. 티어표를 먼저 이용해 주세요.";return}
-if(!S.map){$("picknote").textContent="먼저 위에서 게임 모드와 맵을 골라 주세요.";return}
+function grid(){const q=$("q").value.trim().toUpperCase(),u=used();$("grid").replaceChildren(...D.brawlers.filter(n=>hit(n,q)).sort((a,b)=>ko(a).localeCompare(ko(b),tag())).map(n=>{const b=el("button","");b.append(face(n),el("span","",ko(n)));b.disabled=u.includes(n);b.onclick=()=>{S[open[0]][open[1]]=n;$("dlg").close();draw()};return b}))}
+function recs(){const box=$("recs");box.replaceChildren();if(D.type!=="ranked"){$("picknote").textContent=t("pickTrophy");return}
+if(!D.model){$("picknote").textContent=t("pickWait");return}
+if(!S.map){$("picknote").textContent=t("pickMap");return}
 const a=names("ally"),e=names("enemy"),u=used();
-$("picknote").textContent=a.length+e.length<5?"아직 안 고른 자리는 빼고 계산해요. 팀을 채울수록 정확해져요.":"같은 조건에서 비교한 예상 승률이에요.";
+$("picknote").textContent=a.length+e.length<5?t("pickPart"):t("pickFull");
 // 빈 자리가 있으면 머릿수 차이가 승률로 잡히므로, 후보 평균을 50%로 맞춘다.
 const lg=p=>Math.log(p/(1-p));let L=D.brawlers.filter(n=>!u.includes(n)).map(n=>({n,z:lg(Predict.predict(D.model,S.map,[n,...a],e))}));
 if(a.length<2||e.length<3){const m=L.reduce((s,x)=>s+x.z,0)/L.length;L.forEach(x=>x.z-=m)}
 L.forEach(x=>x.p=1/(1+Math.exp(-x.z)));L.sort((x,y)=>y.p-x.p);
 L.slice(0,8).forEach((x,i)=>{const r=el("div","row");r.append(el("span","note",i+1),(()=>{const b=el("b");b.append(face(x.n),ko(x.n));return b})(),el("span","num",pct(x.p)));
-const w=el("div","why");Predict.reasons(D.model,S.map,x.n,a,e).forEach((t,j)=>{const g=t.v>0;w.append(j?" · ":"",el("span",g?"good":"bad",t.type==="map"?(g?"이 맵에서 강함":"이 맵에서 약함"):t.type==="ally"?`${ko(t.who)}${gwa(ko(t.who))} 궁합 ${g?"좋음":"나쁨"}`:`상대 ${ko(t.who)}에게 ${g?"유리":"불리"}`))});
+const w=el("div","why");Predict.reasons(D.model,S.map,x.n,a,e).forEach((z,j)=>{const g=z.v>0;w.append(j?" · ":"",el("span",g?"good":"bad",t(z.type+(g?"Good":"Bad"),{name:z.who&&ko(z.who)})))});
 if(w.childNodes.length)r.append(w);box.append(r)})}
-function hero(){const m=D.maps.find(m=>m.name===S.map);$("tiertitle").textContent=m?mko(m.name):"전체 맵 브롤러 티어";$("mapmode").textContent=m?MODES_KO[m.mode]||m.mode:"";
-$("tiernote").textContent=`최근 ${D.days}일 ${(m?m.n:D.battles).toLocaleString()}경기`;$("mapbtn").replaceChildren(mapImg(m,132,201));$("mapbtn").hidden=!(m&&m.id);
-$("top3").replaceChildren(el("span","note","상위 브롤러"),...(D.tiers[S.map]||[]).slice(0,3).map(x=>{const b=el("button");b.append(face(x[0]),ko(x[0]));b.onclick=()=>info(x[0]);return b}))}
-const COLS=[["순위",null],["브롤러",0],["점수",2],["승률",3],["픽률",4],["표본수",5]];
+function hero(){const m=D.maps.find(m=>m.name===S.map);$("tiertitle").textContent=m?mko(m.name):t("allTitle");$("mapmode").textContent=m?modeName(m.mode):"";
+$("tiernote").textContent=count(m?m.n:D.battles);$("mapbtn").replaceChildren(mapImg(m,132,201));$("mapbtn").hidden=!(m&&m.id);
+$("top3").replaceChildren(el("span","note",t("top")),...(D.tiers[S.map]||[]).slice(0,3).map(x=>{const b=el("button");b.append(face(x[0]),ko(x[0]));b.onclick=()=>info(x[0]);return b}))}
+const COLS=[["cRank",null],["cBrawler",0],["cScore",2],["cWin",3],["cPick",4],["cN",5]];
 function tiers(){const all=(D.tiers[S.map]||[]).map((x,i)=>({x,r:i+1})),q=$("find").value.trim().toUpperCase(),m=D.maps.find(m=>m.name===S.map);
-$("head").replaceChildren(...COLS.map(([t,k])=>{const th=el("th",k===5?"n":"");th.scope="col";if(k===null){th.textContent=t;return th}const on=S.sort===k,b=el("button","",t+(on?(S.asc?" ▲":" ▼"):""));th.setAttribute("aria-sort",on?(S.asc?"ascending":"descending"):"none");b.onclick=()=>{S.asc=on?!S.asc:k===0;S.sort=k;tiers();$("head").children[COLS.findIndex(c=>c[1]===k)].firstChild.focus()};th.append(b);return th}));
-const L=all.filter(({x})=>x[0].includes(q)||ko(x[0]).includes(q)).sort((a,b)=>{const c=S.sort===0?ko(a.x[0]).localeCompare(ko(b.x[0]),"ko"):a.x[S.sort]-b.x[S.sort];return(S.asc?c:-c)||a.r-b.r});
+$("head").replaceChildren(...COLS.map(([c,k])=>{const th=el("th",k===5?"n":"");th.scope="col";if(k===null){th.textContent=t(c);return th}const on=S.sort===k,b=el("button","",t(c)+(on?(S.asc?" ▲":" ▼"):""));th.setAttribute("aria-sort",on?(S.asc?"ascending":"descending"):"none");b.onclick=()=>{S.asc=on?!S.asc:k===0;S.sort=k;tiers();$("head").children[COLS.findIndex(c=>c[1]===k)].firstChild.focus()};th.append(b);return th}));
+const L=all.filter(({x})=>hit(x[0],q)).sort((a,b)=>{const c=S.sort===0?ko(a.x[0]).localeCompare(ko(b.x[0]),tag()):a.x[S.sort]-b.x[S.sort];return(S.asc?c:-c)||a.r-b.r});
 $("body").replaceChildren(...L.map(({x,r})=>{const tr=el("tr"),a=el("td","",r),w=el("td"),c=x[7];
-if(c!=null){const s=el("span","mv"+(c>0?" up":c<0?" down":""),c>0?"▲"+c:c<0?"▼"+-c:"–");s.setAttribute("aria-label",c>0?c+"계단 상승":c<0?-c+"계단 하락":"변동 없음");a.append(s)}
-const b=el("button","who",ko(x[0]));w.append(el("span","t t"+x[1],x[1]),face(x[0]),b);if(x[6])w.append(el("span","honey","꿀픽"));
-tr.append(a,w,el("td","score",x[2].toFixed(1)),el("td","",pct(x[3])),el("td","",pct(x[4])),el("td","n",x[5].toLocaleString()));tr.onclick=()=>info(x[0]);return tr}));
-$("empty").hidden=L.length>0;$("empty").textContent=q?"검색한 브롤러가 이 맵에 없어요. 판수가 50판보다 적을 수도 있어요.":"아직 이 맵의 경기가 부족해요."}
-function info(n){$("iname").replaceChildren(face(n),ko(n));$("ibody").replaceChildren(...["",...D.maps.map(m=>m.name)].map(m=>[m,(D.tiers[m]||[]).findIndex(x=>x[0]===n)]).filter(([,i])=>i>=0).map(([m,i])=>[m,i,D.tiers[m][i]]).sort((a,b)=>(a[0]?1:0)-(b[0]?1:0)||b[2][2]-a[2][2]).map(([m,i,x])=>{const b=el("button","imap");const t=el("span");t.append(el("b","",mko(m)),el("span","note",` ${MODES_KO[modeOf(m)]||modeOf(m)} ${i+1}위 · ${x[5].toLocaleString()}판`));b.append(el("span","t t"+x[1],x[1]),t,el("span","num",pct(x[3])));b.onclick=()=>{$("info").close();go(m,modeOf(m))};return b}));$("info").showModal()}
-function draw(){picks();hero();["ally","enemy","ban"].forEach(slots);recs();tiers();
-const h=new URLSearchParams();h.set("map",S.map||"all");for(const k of["ally","enemy","ban"])if(names(k).length)h.set(k,names(k).join(","));try{history.replaceState(null,"",h.size?"#"+h:location.pathname+location.search)}catch(e){}}
-$("find").oninput=tiers;$("cd").textContent=D.changeDays;$("mapbtn").onclick=()=>{const m=D.maps.find(m=>m.name===S.map),i=mapImg(m,690,1050);i.alt=mko(m.name)+" 맵";$("bigclose").replaceChildren(i);$("big").showModal()};$("bigclose").onclick=()=>$("big").close();$("iclose").onclick=()=>$("info").close();$("q").oninput=grid;$("close").onclick=()=>$("dlg").close();
+if(c!=null){const s=el("span","mv"+(c>0?" up":c<0?" down":""),c>0?"▲"+c:c<0?"▼"+-c:"–");s.setAttribute("aria-label",c>0?t("up",{n:c}):c<0?t("down",{n:-c}):t("same"));a.append(s)}
+const b=el("button","who",ko(x[0]));w.append(el("span","t t"+x[1],x[1]),face(x[0]),b);if(x[6])w.append(el("span","honey",t("honey")));
+tr.append(a,w,el("td","score",x[2].toFixed(1)),el("td","",pct(x[3])),el("td","",pct(x[4])),el("td","n",num(x[5])));tr.onclick=()=>info(x[0]);return tr}));
+$("empty").hidden=L.length>0;$("empty").textContent=q?t("noMatch"):t("noData")}
+function info(n){$("iname").replaceChildren(face(n),ko(n));$("ibody").replaceChildren(...["",...D.maps.map(m=>m.name)].map(m=>[m,(D.tiers[m]||[]).findIndex(x=>x[0]===n)]).filter(([,i])=>i>=0).map(([m,i])=>[m,i,D.tiers[m][i]]).sort((a,b)=>(a[0]?1:0)-(b[0]?1:0)||b[2][2]-a[2][2]).map(([m,i,x])=>{const b=el("button","imap");const w=el("span");w.append(el("b","",mko(m)),el("span","note"," "+t("infoRow",{mode:modeName(modeOf(m)),r:i+1,n:num(x[5])})));b.append(el("span","t t"+x[1],x[1]),w,el("span","num",pct(x[3])));b.onclick=()=>{$("info").close();go(m,modeOf(m))};return b}));$("info").showModal()}
+function draw(){views();picks();hero();["ally","enemy","ban"].forEach(slots);recs();tiers();
+const h=new URLSearchParams();if(view!=="mythic")h.set("v",view);h.set("map",S.map||"all");for(const k of["ally","enemy","ban"])if(names(k).length)h.set(k,names(k).join(","));$("meta").textContent=t("updated",{view:t(view),count:count(D.battles),date:new Date(D.updated).toLocaleString(tag())});try{history.replaceState(null,"",h.size?"#"+h:location.pathname+location.search)}catch(e){}}
+$("find").oninput=tiers;$("mapbtn").onclick=()=>{const m=D.maps.find(m=>m.name===S.map),i=mapImg(m,690,1050);i.alt=t("mapAlt",{map:mko(m.name)});$("bigclose").replaceChildren(i);$("big").showModal()};$("bigclose").onclick=()=>$("big").close();$("iclose").onclick=()=>$("info").close();$("q").oninput=grid;$("close").onclick=()=>$("dlg").close();
 $("reset").onclick=()=>{for(const k of["ally","enemy","ban"])S[k].fill(null);draw()};
-for(const[t,v]of[["t-pick","pick"],["t-tier","tierv"]])$(t).onclick=()=>{for(const[a,b]of[["t-pick","pick"],["t-tier","tierv"]]){$(a).setAttribute("aria-selected",a===t);$(b).hidden=b!==v}};
-$("demo").hidden=!D.demo;$("meta").textContent=`최근 ${D.days}일 경쟁전 ${D.battles.toLocaleString()}경기 기준 · ${new Date(D.updated).toLocaleString("ko-KR")} 업데이트`;draw();
+for(const[id,v]of[["t-pick","pick"],["t-tier","tierv"]])$(id).onclick=()=>{for(const[a,b]of[["t-pick","pick"],["t-tier","tierv"]]){$(a).setAttribute("aria-selected",a===id);$(b).hidden=b!==v}};
+// 고정된 문구를 현재 언어로 바꾼다.
+function translate(){document.documentElement.lang=tag();document.title=t("title");$("tablenote").textContent=t("tableNote",{n:D.changeDays});
+document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));document.querySelectorAll("[data-aria]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.aria)));
+document.querySelectorAll("[data-ph]").forEach(e=>{e.placeholder=t(e.dataset.ph);e.setAttribute("aria-label",t(e.dataset.ph))});
+for(const[q,k]of[['[name=description]',"desc"],['[property="og:title"]',"title"],['[property="og:description"]',"desc"],['[property="og:site_name"]',"brand"]])document.querySelector("meta"+q).content=t(k)}
+$("lang").append(...Object.entries(I18N.T).map(([k,v])=>{const o=el("option","",v.name);o.value=k;o.lang=v.tag;return o}));$("lang").value=lang;
+$("lang").onchange=()=>{lang=$("lang").value;store.set(lang);const u=new URL(location.href);u.searchParams.set("lang",lang);try{history.replaceState(null,"",u)}catch(e){}translate();draw()};
+$("demo").hidden=!D.demo;translate();draw();
 </script>
 </body>
 </html>

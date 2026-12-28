@@ -3,7 +3,7 @@
     python build.py --days 14
 """
 import argparse, json, sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from math import log2
 from pathlib import Path
@@ -11,6 +11,12 @@ import collector, model
 
 K_ALL, K_MAP, MIN_GAMES = 200, 100, 50
 CHANGE_DAYS = 3
+MAP_DAYS, MIN_ROWS = 7, 500
+RANKED = ["soloRanked", "teamRanked"]
+MODES = ("gemGrab", "brawlBall", "heist", "bounty", "hotZone", "knockout")
+# 경쟁전 구간: 참가자 6명이 모두 이 단계 이상인 매치. 다이아 이하는 쓰지 않는다.
+# 단계 숫자는 티어마다 3개씩(신화 13~15, 전설 16~18, 마스터 19~21, 프로 22)이라고 추정한 값이다.
+RANKS = (("mythic", 13), ("legendary", 16), ("masters", 19))
 # 티어를 나누는 점수. 실제 데이터 분포를 보고 조정한다.
 CUTS = (("S", 65), ("A", 56), ("B", 46), ("C", 38))
 
@@ -65,15 +71,35 @@ def add_change(now, before):
 
 
 def load(db, days, types, until=None):
+    """한 줄이 한 판. rank는 참가자 6명 중 가장 낮은 랭크 단계다.
+
+    경쟁전은 3판 2선승의 세트마다 한 줄로 저장돼 있다. 스타 플레이어는 매치의 마지막 세트에만
+    있고 그 세트의 승자가 매치 승자이므로, 그 줄만 써서 매치당 한 판으로 센다.
+    """
     until = until or datetime.now(timezone.utc)
     since = (until - timedelta(days=days)).strftime("%Y%m%dT%H%M%S")
-    q = "SELECT time,mode,map,a,b,a_win FROM battles WHERE time>=? AND time<?"
-    args = [since, until.strftime("%Y%m%dT%H%M%S")]
-    if types:
-        q += f" AND type IN ({','.join('?' * len(types))})"
-        args += types
-    return [dict(time=t, mode=mo, map=m, a=json.loads(a), b=json.loads(b), win=w)
-            for t, mo, m, a, b, w in db.execute(q + " ORDER BY time", args)]
+    q = f"""SELECT time,mode,map,a,b,a_win,players FROM battles WHERE time>=? AND time<?
+            AND type IN ({','.join('?' * len(types))}) AND star IS NOT NULL ORDER BY time"""
+    return [dict(time=t, mode=mo, map=m, a=json.loads(a), b=json.loads(b), win=w,
+                 rank=min(x[3] or 0 for x in json.loads(p)))
+            for t, mo, m, a, b, w, p in db.execute(q, [since, until.strftime("%Y%m%dT%H%M%S"), *types])]
+
+
+def current_maps(rows, now):
+    """최근 7일 경쟁전에 나온 맵. 1%도 안 되는 맵은 뺀다."""
+    since = (now - timedelta(days=MAP_DAYS)).strftime("%Y%m%dT%H%M%S")
+    n = Counter(r["map"] for r in rows if r["time"] >= since)
+    return {m for m, c in n.items() if c >= .01 * sum(n.values())}
+
+
+def view(kind, rows, old, maps, map_ids):
+    """화면에서 고르는 구간 하나의 티어표."""
+    t, battles = tiers(rows)
+    add_change(t, tiers(old)[0] if len(old) >= MIN_ROWS else {})
+    modes = {r["map"]: r["mode"] for r in rows}
+    return {"type": kind, "battles": len(rows), "tiers": t,
+            "maps": [{"name": m, "mode": modes[m], "id": map_ids.get(m), "n": battles[m]}
+                     for m in sorted(modes, key=lambda m: (-battles[m], m)) if m in maps]}
 
 
 def main():
@@ -81,25 +107,30 @@ def main():
     p.add_argument("--db", default="battles.db")
     p.add_argument("--out", default="site/data.js")
     p.add_argument("--days", type=int, default=14)
-    p.add_argument("--types", default="soloRanked,teamRanked", help="비우면 전체")
     p.add_argument("--demo", action="store_true")
     a = p.parse_args()
-    db, types = collector.connect(a.db), [t for t in a.types.split(",") if t]
-    rows = load(db, a.days, types)
-    if len(rows) < 500:
-        sys.exit(f"경기가 {len(rows)}개뿐입니다. 500개 이상 모은 뒤 실행하세요.")
-    print(f"경기 {len(rows)}개로 만듭니다.")
-    t, battles = tiers(rows)
-    old = load(db, a.days, types, datetime.now(timezone.utc) - timedelta(days=CHANGE_DAYS))
-    add_change(t, tiers(old)[0] if len(old) >= 500 else {})
+    db, now = collector.connect(a.db), datetime.now(timezone.utc)
+    before = now - timedelta(days=CHANGE_DAYS)
+    lowest = RANKS[0][1]
+    ranked, ranked_old = ([r for r in load(db, a.days, RANKED, t) if r["rank"] >= lowest] for t in (now, before))
+    maps = current_maps(ranked, now)
+    ranked, ranked_old = ([r for r in rs if r["map"] in maps] for rs in (ranked, ranked_old))
+    if len(ranked) < MIN_ROWS:
+        sys.exit(f"경쟁전이 {len(ranked)}매치뿐입니다. {MIN_ROWS}매치 이상 모은 뒤 실행하세요.")
+    trophy, trophy_old = ([r for r in load(db, a.days, ["ranked"], t) if r["mode"] in MODES] for t in (now, before))
     map_ids = dict(db.execute("SELECT name,id FROM maps"))
-    modes = {r["map"]: r["mode"] for r in rows}
-    data = {"demo": a.demo, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-            "days": a.days, "changeDays": CHANGE_DAYS, "battles": len(rows),
-            "maps": [{"name": m, "mode": modes[m], "id": map_ids.get(m), "n": battles[m]}
-                     for m in sorted(modes, key=lambda m: -battles[m]) if m in t],
-            "tiers": t, "brawlers": [x[0] for x in t.get("", [])],
-            "ids": dict(db.execute("SELECT name,id FROM brawlers")), "model": model.select(rows)}
+
+    views = {key: view("ranked", [r for r in ranked if r["rank"] >= low],
+                       [r for r in ranked_old if r["rank"] >= low], maps, map_ids) for key, low in RANKS}
+    if len(trophy) >= MIN_ROWS:
+        v = view("trophy", trophy, trophy_old, {r["map"] for r in trophy}, map_ids)
+        v["maps"] = [m for m in v["maps"] if m["name"] in v["tiers"]]
+        views["trophy"] = v
+    for key, v in views.items():
+        print(f"{key}: {v['battles']}판, 맵 {len(v['maps'])}개")
+    data = {"demo": a.demo, "updated": now.isoformat(timespec="minutes"), "days": a.days, "changeDays": CHANGE_DAYS,
+            "views": views, "brawlers": [x[0] for x in views[RANKS[0][0]]["tiers"].get("", [])],
+            "ids": dict(db.execute("SELECT name,id FROM brawlers")), "model": model.select(ranked)}
     Path(a.out).write_text("window.DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n", "utf-8")
     print(f"{a.out} 저장 ({Path(a.out).stat().st_size / 1024:.0f}KB)")
 
